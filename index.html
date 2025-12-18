@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Humor Year Relatability Rush</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Tone.js for sound effects -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+    <style>
+        /* Custom font and basic setup */
+        body { font-family: 'Inter', sans-serif; }
+        .option-button {
+    width: 100%;
+    padding: 0.75rem 1rem;
+    margin-bottom: 0.5rem;
+    background-color: #374151; /* gray-700 */
+    text-align: left;
+    border-radius: 0.5rem;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    border: 2px solid #4b5563; /* gray-600 */
+    transition: all 0.15s ease-in-out;
+}
+
+.option-button:hover {
+    background-color: rgba(59, 130, 246, 0.7); /* accent-blue */
+}
+
+
+        /* Keyframes for a quick pulse effect */
+        @keyframes pulse-quick {
+            0% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.4); }
+            50% { box-shadow: 0 0 10px 0 rgba(59, 130, 246, 0.8); }
+            100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+        }
+        .animate-pulse-quick {
+            animation: pulse-quick 0.5s ease-in-out;
+        }
+
+        /* Score pop animation for instant gratification */
+        .score-pop {
+            position: absolute;
+            font-size: 2rem;
+            font-weight: bold;
+            color: #10b981; /* accent-green */
+            pointer-events: none;
+            z-index: 10;
+            opacity: 1;
+            /* Initial state, positioned by JS */
+            transition: all 0.5s ease-out;
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-dark': '#1f2937',
+                        'secondary-light': '#f3f4f6',
+                        'accent-blue': '#3b82f6',
+                        'accent-green': '#10b981',
+                        'accent-red': '#ef4444',
+                        'accent-yellow': '#f59e0b',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-gray-900 text-secondary-light flex items-center justify-center min-h-screen p-4">
+
+    <!-- Main Game Container -->
+    <div id="game-container" class="w-full max-w-lg bg-primary-dark p-8 rounded-xl shadow-2xl border border-gray-700 relative">
+        
+        <h1 class="text-3xl font-extrabold text-center mb-6 text-accent-yellow">Humor Year Relatability Rush</h1>
+        <p class="text-center text-sm mb-8 text-gray-400">Identify the correct meme or finish the relatable phrase in 60 seconds. Your performance determines your "School Year Humor Level."</p>
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="text-center">
+            <button onclick="startGame()" class="w-full py-3 px-6 bg-accent-green hover:bg-green-600 text-white font-bold rounded-lg shadow-lg transition duration-200 transform hover:scale-[1.02]">
+                Start Rush (60 Seconds)
+            </button>
+        </div>
+
+        <!-- Game Play Screen -->
+        <div id="game-screen" class="hidden">
+            
+            <div class="flex justify-between items-center mb-6 border-b border-gray-700 pb-3">
+                <p class="text-xl font-semibold text-accent-yellow">Time Left: <span id="timer" class="font-extrabold">60</span>s</p>
+                <p class="text-xl font-semibold">Score: <span id="score" class="text-accent-green font-extrabold">0</span></p>
+            </div>
+
+            <!-- Question Area -->
+            <div id="question-area" class="bg-gray-800 p-6 rounded-lg text-center shadow-inner mb-6">
+                <p class="text-xl font-semibold mb-6" id="question-display">Loading...</p>
+                
+                <!-- Options will be dynamically inserted here -->
+                <div id="options-container" class="space-y-2 flex flex-col"> 
+                    <!-- Buttons go here -->
+                </div>
+
+                <!-- Increased height for combo messages -->
+                <p id="feedback-message" class="mt-4 text-base h-6 font-bold"></p> 
+            </div>
+            
+            <!-- Submit button removed, answers are submitted by clicking options -->
+        </div>
+
+        <!-- Result Screen -->
+        <div id="result-screen" class="hidden text-center">
+            <h2 class="text-2xl font-bold mb-4 text-accent-yellow" id="result-title"></h2>
+            
+            <div class="space-y-3 bg-gray-800 p-6 rounded-lg mb-6 border-l-4 border-accent-blue">
+                <p class="text-lg">Total Questions Attempted: <span id="stat-attempted" class="font-bold text-accent-blue"></span></p>
+                <p class="text-lg">Correct Answers: <span id="stat-correct" class="font-bold text-accent-green"></span></p>
+                <p class="text-lg">Max Combo Streak: <span id="stat-max-streak" class="font-bold text-accent-yellow"></span></p>
+                <p class="text-lg">Accuracy: <span id="stat-accuracy" class="font-bold text-accent-blue"></span></p>
+            </div>
+
+            <p class="text-lg mb-8" id="level-description"></p>
+
+            <button onclick="resetGame()" class="w-full py-3 px-6 bg-accent-red hover:bg-red-600 text-white font-bold rounded-lg shadow-lg transition duration-200">
+                Try Again
+            </button>
+        </div>
+
+    </div>
+
+    <script>
+        // Global Game State
+        let timerId;
+        let timeRemaining = 60; 
+        let score = 0;
+        let correctAnswers = 0;
+        let attemptedQuestions = 0;
+        let currentAnswer = null;
+        let gameActive = false;
+        let recentQuestionIndices = []; 
+        let currentStreak = 0; // New: Tracks consecutive correct answers
+        let maxStreak = 0;    // New: Tracks highest streak achieved
+        
+        // DOM Elements
+        const startScreen = document.getElementById('start-screen');
+        const gameScreen = document.getElementById('game-screen');
+        const resultScreen = document.getElementById('result-screen');
+        const timerDisplay = document.getElementById('timer');
+        const scoreDisplay = document.getElementById('score');
+        const questionDisplay = document.getElementById('question-display');
+        const optionsContainer = document.getElementById('options-container');
+        const feedbackMessage = document.getElementById('feedback-message');
+        const questionArea = document.getElementById('question-area'); 
+        const gameContainer = document.getElementById('game-container'); // For score pop positioning
+
+        // Tone.js Setup for Sound Effects
+        let correctSynth, incorrectSynth, drumMachine;
+
+        function initializeAudio() {
+            try {
+                // Correct Sound: Simple chime (slightly higher pitch for more fun)
+                correctSynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: "triangle" },
+                    envelope: { attack: 0.01, decay: 0.2, sustain: 0.01, release: 0.1 }
+                }).toDestination();
+                correctSynth.volume.value = -5; // Boost volume slightly
+
+                // Incorrect Sound: Low buzz
+                incorrectSynth = new Tone.Synth({
+                    oscillator: { type: "sawtooth" },
+                    envelope: { attack: 0.01, decay: 0.3, sustain: 0, release: 0.1 }
+                }).toDestination();
+                incorrectSynth.volume.value = -10; 
+
+                // Game Start/End: Simple percussion
+                drumMachine = new Tone.MembraneSynth().toDestination();
+                drumMachine.volume.value = -5;
+            } catch (e) {
+                console.warn("Tone.js initialization failed (possibly due to environment restrictions). Sounds disabled.");
+            }
+        }
+
+        async function playCorrectSound() {
+            if (correctSynth) {
+                await Tone.start();
+                correctSynth.triggerAttackRelease(["G5", "C6"], "8n");
+            }
+        }
+
+        async function playIncorrectSound() {
+            if (incorrectSynth) {
+                await Tone.start();
+                incorrectSynth.triggerAttackRelease("C2", "4n");
+            }
+        }
+
+        async function playGameStartSound() {
+            if (drumMachine) {
+                await Tone.start();
+                drumMachine.triggerAttackRelease("C3", "8n");
+                drumMachine.triggerAttackRelease("G3", "8n", "+0.1");
+            }
+        }
+
+        async function playGameEndSound() {
+            if (drumMachine) {
+                await Tone.start();
+                drumMachine.triggerAttackRelease("C2", "2n");
+            }
+        }
+        
+        // --- Score Animation ---
+
+        function animateScorePop(points, colorClass) {
+            const pop = document.createElement('span');
+            pop.textContent = `+${points}`;
+            pop.classList.add('score-pop', colorClass);
+
+            const scoreRect = scoreDisplay.getBoundingClientRect();
+            const containerRect = gameContainer.getBoundingClientRect();
+            
+            // Position the pop relative to the score display, inside the game container
+            pop.style.left = `${scoreRect.left - containerRect.left + scoreRect.width / 2 - (pop.offsetWidth / 2)}px`;
+            pop.style.top = `${scoreRect.top - containerRect.top}px`;
+            
+            gameContainer.appendChild(pop);
+            
+            // Trigger the animation in the next frame
+            requestAnimationFrame(() => {
+                pop.style.transform = 'translateY(-50px) scale(1.2)';
+                pop.style.opacity = '0';
+            });
+
+            // Clean up the element after animation
+            setTimeout(() => {
+                pop.remove();
+            }, 600);
+        }
+
+        
+        // --- MEME & RELATABILITY QUESTIONS (Expanded Pool) ---
+        const questionPool = [
+            // Original 8 Questions
+            {
+                question: "Which phrase best describes seeing the assignment due at 11:59 PM?",
+                options: ["Task complete.", "I've been preparing for this my whole life.", "I need an extension."],
+                answer: "I need an extension."
+            },
+            {
+                question: "When you attend a mandatory online lecture, you are mostly:",
+                options: ["Taking detailed notes.", "Trying to keep your camera on.", "Muted and doing something else."],
+                answer: "Muted and doing something else."
+            },
+            {
+                question: "The 'Stonks' guy represents your strategy when:",
+                options: ["You submit a perfect paper.", "You sell your notes for snacks.", "You ask a question the professor already answered."],
+                answer: "You sell your notes for snacks."
+            },
+            {
+                question: "Finish the student-life quote: 'I'll start studying right after...'",
+                options: ["...I finish this chapter.", "...I finish this episode.", "...I take a 5-hour nap."],
+                answer: "...I finish this episode."
+            },
+            {
+                question: "The most important quality in group project members is:",
+                options: ["Organizational skills.", "Shared sense of panic.", "Knowing how to use the printer."],
+                answer: "Shared sense of panic."
+            },
+            {
+                question: "Which character best represents you 5 minutes before the exam starts?",
+                options: ["Winnie the Pooh (Calm)", "Patrick Star (Confused)", "Spider-Man (Pointing at self)"],
+                answer: "Patrick Star (Confused)"
+            },
+            {
+                question: "What is the true final boss of the semester?",
+                options: ["The cumulative final exam.", "Waking up for 8 AM classes.", "The university Wi-Fi."],
+                answer: "The cumulative final exam."
+            },
+            {
+                question: "When the professor says, 'Let me quickly explain this concept...' it means:",
+                options: ["It will be 3 minutes.", "It will take the rest of the hour.", "It's not important."],
+                answer: "It will take the rest of the hour."
+            },
+            // 10 New Questions
+            {
+                question: "My brain when I see a task that requires critical thinking:",
+                options: ["'Buff Doge / Swole Doge'", "The 'Distracted Boyfriend'", "'Drakeposting' (No)"],
+                answer: "'Buff Doge / Swole Doge'"
+            },
+            {
+                question: "How you feel walking out of an exam you definitely failed:",
+                options: ["Victorious.", "Ready for the next one.", "The 'Distracted Boyfriend' looking away from the camera"],
+                answer: "The 'Distracted Boyfriend' looking away from the camera"
+            },
+            {
+                question: "Your mood after realizing it's only Tuesday, not Friday:",
+                options: ["Crying Cat / Sad Cat", "Happy Face Emoji", "The 'Expanding Brain' meme (Level 1)"],
+                answer: "Crying Cat / Sad Cat"
+            },
+            {
+                question: "The perfect energy level for writing an 8-page paper:",
+                options: ["Pure focused energy.", "The little cartoon dog sipping coffee in a burning room", "Sleepy and unfocused."],
+                answer: "The little cartoon dog sipping coffee in a burning room"
+            },
+            {
+                question: "The best strategy for answering a multiple-choice question you don't know:",
+                options: ["Press 'A' for 'Analysis'", "Press 'C' for 'Commitment'", "Press 'D' for 'Doubt'"],
+                answer: "Press 'C' for 'Commitment'"
+            },
+            {
+                question: "Which meme is your face when the video lecturer says 'As you can clearly see...'",
+                options: ["Success Kid", "Confused Math Lady (Meme)", "Grumpy Cat"],
+                answer: "Confused Math Lady (Meme)"
+            },
+            {
+                question: "When someone asks how your sleep schedule is, you show them:",
+                options: ["A perfect circle.", "A line graph that is a straight drop-off", "A picture of a sunset."],
+                answer: "A line graph that is a straight drop-off"
+            },
+            {
+                question: "The sound effect that plays when your professor starts talking about extra credit:",
+                options: ["The 'cha-ching' cash register sound", "A dull foghorn.", "The sound of crickets."],
+                answer: "The 'cha-ching' cash register sound"
+            },
+            {
+                question: "What is your reaction when the group project member you haven't heard from suddenly submits a 500-word section?",
+                options: ["Surprised Pikachu", "Pleased and Thankful", "Annoyed by their tardiness"],
+                answer: "Surprised Pikachu"
+            },
+            {
+                question: "The 'This is Fine' dog meme perfectly describes:",
+                options: ["Graduating with honors.", "Having five deadlines next week but watching TV.", "A successful day of studying."],
+                answer: "Having five deadlines next week but watching TV."
+            }
+        ];
+
+        // Utility to shuffle arrays (for options)
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+        
+        // --- FIREBASE SETUP ---
+        const STATS_PATH = (appId, userId) => 
+            `artifacts/${appId}/users/${userId}/humor_game_stats_v2`; // Changed path for V2
+            
+        let app, db, auth, userId;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+
+        async function initializeFirebase() {
+            try {
+                // Check if global firebase object exists (for Canvas environment)
+                if (typeof firebase === 'undefined') {
+                    // Dynamic imports for standard browser usage
+                    const { initializeApp } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js");
+                    const { getAuth, signInAnonymously, signInWithCustomToken } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js");
+                    const { getFirestore, doc, setDoc, getDoc } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+                    
+                    app = initializeApp(firebaseConfig);
+                    db = getFirestore(app);
+                    auth = getAuth(app);
+
+                } else {
+                    // Use global objects if available (for Canvas environment)
+                    // Assuming global firebase is available via script tags if needed
+                    // (Note: This path is usually handled by the canvas runtime if __firebase_config is present)
+                    const { initializeApp } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js");
+                    const { getAuth } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js");
+                    const { getFirestore } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+                    
+                    app = initializeApp(firebaseConfig);
+                    db = getFirestore(app);
+                    auth = getAuth(app);
+                }
+
+                if (typeof __initial_auth_token !== 'undefined') {
+                    const { signInWithCustomToken } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js");
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    const { signInAnonymously } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js");
+                    await signInAnonymously(auth);
+                }
+                
+                userId = auth.currentUser?.uid || crypto.randomUUID();
+                console.log("Firebase initialized. User ID:", userId);
+
+                await loadPreviousStats();
+
+            } catch (error) {
+                console.error("Error initializing Firebase:", error);
+            }
+        }
+
+        // --- GAME LOGIC FUNCTIONS ---
+
+        function generateQuestion() {
+            let questionIndex;
+
+            // Loop to select an index that hasn't been used recently
+            do {
+                questionIndex = Math.floor(Math.random() * questionPool.length);
+            } while (recentQuestionIndices.includes(questionIndex));
+
+            // Update the history: add new index and remove oldest if history is too long
+            recentQuestionIndices.push(questionIndex);
+            if (recentQuestionIndices.length > 5) { 
+                recentQuestionIndices.shift();
+            }
+
+            const qData = questionPool[questionIndex];
+
+            // Set current answer
+            currentAnswer = qData.answer;
+
+            // Display question
+            questionDisplay.textContent = qData.question;
+            optionsContainer.innerHTML = ''; // Clear previous options
+            
+            // Add visual cue for new question
+            questionArea.classList.remove('animate-pulse-quick');
+            void questionArea.offsetWidth; // Force reflow/repaint
+            questionArea.classList.add('animate-pulse-quick');
+
+
+            // Shuffle options for better replayability
+            const shuffledOptions = [...qData.options];
+            shuffleArray(shuffledOptions);
+
+            // Create buttons for options
+            shuffledOptions.forEach(option => {
+                const button = document.createElement('button');
+                button.textContent = option;
+                button.classList.add('option-button');
+                // Use a closure to capture the correct color class for temporary feedback
+                button.onclick = (event) => {
+                    const isCorrect = (option === currentAnswer);
+                    checkAnswer(option, event.target);
+                };
+                optionsContainer.appendChild(button);
+            });
+        }
+
+        function startGame() {
+            if (!gameActive) {
+                // Setup initial state
+                timeRemaining = 60; 
+                score = 0;
+                correctAnswers = 0;
+                attemptedQuestions = 0;
+                currentAnswer = null;
+                gameActive = true;
+                recentQuestionIndices = []; 
+                currentStreak = 0; 
+                maxStreak = 0;
+
+                // UI setup
+                startScreen.classList.add('hidden');
+                resultScreen.classList.add('hidden');
+                gameScreen.classList.remove('hidden');
+                timerDisplay.textContent = timeRemaining;
+                scoreDisplay.textContent = score;
+                feedbackMessage.textContent = '';
+                
+                playGameStartSound();
+                generateQuestion();
+                startTimer();
+            }
+        }
+
+        function startTimer() {
+            timerId = setInterval(() => {
+                timeRemaining--;
+                timerDisplay.textContent = timeRemaining;
+
+                if (timeRemaining <= 5) {
+                    timerDisplay.classList.add('text-accent-red');
+                } else {
+                    timerDisplay.classList.remove('text-accent-red');
+                }
+
+                if (timeRemaining <= 0) {
+                    clearInterval(timerId);
+                    endGame();
+                }
+            }, 1000);
+        }
+
+        function checkAnswer(userAnswer, clickedButton) {
+            if (!gameActive) return;
+
+            // Disable all buttons immediately
+            Array.from(optionsContainer.children).forEach(btn => btn.disabled = true);
+            
+            attemptedQuestions++;
+
+            let pointsEarned = 10;
+            const correct = userAnswer === currentAnswer;
+
+            if (correct) {
+                // Correct logic
+                currentStreak++;
+                
+                // Add combo bonus if streak is 3 or more
+                if (currentStreak >= 3) {
+                    pointsEarned += 5; 
+                    feedbackMessage.textContent = `🔥 COMBO x${currentStreak}! +5 Bonus!`;
+                    feedbackMessage.classList.add('text-accent-yellow');
+                    if (currentStreak > maxStreak) maxStreak = currentStreak;
+                } else {
+                    feedbackMessage.textContent = "CORRECT! You get the joke.";
+                    feedbackMessage.classList.remove('text-accent-yellow');
+                }
+                
+                score += pointsEarned; // Add base + bonus
+                correctAnswers++;
+                
+                animateScorePop(pointsEarned, 'text-accent-green');
+                clickedButton.classList.add('bg-accent-green', 'border-accent-green');
+                scoreDisplay.textContent = score;
+                
+                playCorrectSound();
+                
+                feedbackMessage.classList.remove('text-accent-red');
+                feedbackMessage.classList.add('text-accent-green');
+
+            } else {
+                // Incorrect logic
+                currentStreak = 0; // Reset streak
+                
+                animateScorePop(0, 'text-accent-red'); // Visual feedback for 0 points
+                clickedButton.classList.add('bg-accent-red', 'border-accent-red');
+                
+                // Highlight the correct answer
+                Array.from(optionsContainer.children).forEach(btn => {
+                    if (btn.textContent === currentAnswer) {
+                        btn.classList.add('border-2', 'border-accent-green');
+                    }
+                });
+                
+                playIncorrectSound();
+                feedbackMessage.textContent = "WRONG. That's a 1st year mistake.";
+                feedbackMessage.classList.remove('text-accent-yellow', 'text-accent-green');
+                feedbackMessage.classList.add('text-accent-red');
+            }
+
+            // Quick display of feedback then generate next question
+            setTimeout(() => {
+                feedbackMessage.textContent = '';
+                generateQuestion();
+            }, 900);
+        }
+
+        function determineHumorLevel(attempted, accuracy) {
+            let title, description;
+            const accuracyPercent = accuracy * 100;
+
+            if (attempted < 3) {
+                title = "The Unplugged Modem";
+                description = "Your humor is stuck in buffering. You need to download some more cultural context and try again, friend.";
+            } 
+            // Elder God: Fast and Highly Cultured
+            else if (attempted >= 15 && accuracyPercent >= 85) {
+                title = "The Elder God of Relatability";
+                description = "You are the *source* of the memes. Your humor is so evolved, it's causing an existential crisis in the lower ranks. Bow down, mortals.";
+            } 
+            // 4th Year: High speed and solid accuracy
+            else if (attempted >= 12 && accuracyPercent >= 75) {
+                title = "Certified Sarcastic Veteran";
+                description = "You are a **4th Year Veteran**. You navigate stress with irony and caffeine. You've seen things, man. Your jokes are dry, efficient, and land perfectly.";
+            } 
+            // 3rd Year: Moderate speed and decent accuracy
+            else if (attempted >= 9 && accuracyPercent >= 65) {
+                title = "Third Year of Pure Chaos";
+                description = "You've reached peak **3rd year** relatability. You're comfortable in the messy middle, and your humor is based on shared, moderate-level panic and procrastination.";
+            } 
+            // 2nd Year: Moderate speed, lower accuracy (Sophomore Slump)
+            else if (attempted >= 4 && accuracyPercent >= 50) {
+                title = "Sophomore Slump Survivor";
+                description = "You're a **2nd Year Survivor**! You're halfway there, but still slightly confused. You're trying your best, and that's the funniest joke of all. Your humor is patchy, but you get the main idea.";
+            } 
+            // 1st Year: Low performance (The catch-all)
+            else {
+                title = "First-Year Freshman (The Noob)";
+                description = "Welcome to the hard knock life of comedy! Your humor is still just polite nodding. Keep studying the **1st-year** syllabus!";
+            }
+
+            return { title, description };
+        }
+
+        function endGame() {
+            gameActive = false;
+            gameScreen.classList.add('hidden');
+            resultScreen.classList.remove('hidden');
+            clearInterval(timerId);
+
+            playGameEndSound();
+
+            const accuracy = attemptedQuestions > 0 ? (correctAnswers / attemptedQuestions) : 0;
+            const accuracyPercent = (accuracy * 100).toFixed(1) + '%';
+            
+            const level = determineHumorLevel(attemptedQuestions, accuracy);
+
+            document.getElementById('result-title').textContent = level.title;
+            document.getElementById('stat-attempted').textContent = attemptedQuestions;
+            document.getElementById('stat-correct').textContent = correctAnswers;
+            document.getElementById('stat-max-streak').textContent = maxStreak; // Display Max Streak
+            document.getElementById('stat-accuracy').textContent = accuracyPercent;
+            document.getElementById('level-description').textContent = level.description;
+            
+            // Save or update the highest score
+            if (userId) {
+                saveGameStats(score, maxStreak);
+            }
+        }
+
+        function resetGame() {
+            // Reset UI
+            gameScreen.classList.add('hidden');
+            resultScreen.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+            timerDisplay.classList.remove('text-accent-red');
+            optionsContainer.innerHTML = ''; // Clear options
+            
+            // Reset logic vars
+            timeRemaining = 60; 
+            score = 0;
+            correctAnswers = 0;
+            attemptedQuestions = 0;
+            currentAnswer = null;
+            gameActive = false;
+            recentQuestionIndices = []; 
+            currentStreak = 0;
+            maxStreak = 0;
+            
+            timerDisplay.textContent = '60'; 
+            scoreDisplay.textContent = '0';
+        }
+        
+        // --- FIRESTORE FUNCTIONS ---
+
+        async function saveGameStats(newScore, newMaxStreak) {
+            if (!db || !userId) return;
+            const docRef = doc(db, STATS_PATH(appId, userId));
+
+            try {
+                const docSnap = await getDoc(docRef);
+                let currentHighScore = 0;
+                let currentMaxStreak = 0;
+                
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    currentHighScore = data.highScore || 0;
+                    currentMaxStreak = data.maxStreak || 0;
+                }
+
+                const dataToSave = {
+                    lastPlayed: new Date().toISOString()
+                };
+
+                let scoreUpdated = false;
+                let streakUpdated = false;
+
+                if (newScore > currentHighScore) {
+                    dataToSave.highScore = newScore;
+                    scoreUpdated = true;
+                }
+
+                if (newMaxStreak > currentMaxStreak) {
+                    dataToSave.maxStreak = newMaxStreak;
+                    streakUpdated = true;
+                }
+
+                if (scoreUpdated || streakUpdated) {
+                    await setDoc(docRef, dataToSave, { merge: true });
+                    console.log("Stats updated successfully! Score:", scoreUpdated, "Streak:", streakUpdated);
+                } else {
+                    console.log("No new high score or max streak achieved.");
+                }
+
+            } catch (e) {
+                console.error("Error saving document: ", e);
+            }
+        }
+
+        async function loadPreviousStats() {
+            if (!db || !userId) return;
+            const docRef = doc(db, STATS_PATH(appId, userId));
+
+            try {
+                const docSnap = await getDoc(docRef);
+
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    const highScore = data.highScore || 0;
+                    if (highScore > 0) {
+                        const startButton = document.querySelector('#start-screen button');
+                        startButton.textContent = `Start Rush (High Score: ${highScore})`;
+                    }
+                }
+            } catch (e) {
+                console.error("Error loading document: ", e);
+            }
+        }
+
+        // Initialize on load
+        window.onload = () => {
+            initializeAudio(); // Initialize audio synths
+            initializeFirebase(); // Then initialize Firebase
+        };
+
+    </script>
+</body>
+</html>
